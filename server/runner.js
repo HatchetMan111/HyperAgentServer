@@ -295,11 +295,17 @@ class TaskManager extends EventEmitter {
   }
 
   async waitForTask(task, waitForSignal) {
-    let timer = null;
+    // HyperAgent setzt den Task-Status u. a. bei "complete" bereits VOR dem
+    // abschließenden onComplete-Callback (dazwischen laufen noch Action,
+    // DOM-Settle und onStep). Deshalb nicht sofort bei terminalem Status
+    // abschließen, sondern primär auf das Signal (onComplete/Fehler) warten;
+    // der Poll ist nur ein Notfall-Fallback, falls das Signal verloren geht.
+    const TERMINAL_GRACE_MS = 10000;
     let interval = null;
     try {
       await new Promise((resolve) => {
         let done = false;
+        let terminalSince = null;
         const finish = () => {
           if (done) return;
           done = true;
@@ -314,16 +320,18 @@ class TaskManager extends EventEmitter {
             status = null;
           }
           if (status && isTerminal(status)) {
-            clearInterval(interval);
-            interval = null;
-            // Kurz warten, damit onComplete/Fehler-Callback noch feuern kann.
-            timer = setTimeout(finish, 250);
+            if (terminalSince === null) {
+              terminalSince = Date.now();
+            } else if (Date.now() - terminalSince >= TERMINAL_GRACE_MS) {
+              finish();
+            }
+          } else {
+            terminalSince = null;
           }
         }, 200);
       });
     } finally {
       if (interval) clearInterval(interval);
-      if (timer) clearTimeout(timer);
     }
   }
 

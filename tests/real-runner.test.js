@@ -138,6 +138,34 @@ class FakeHyperAgent {
           });
         }, 10);
       }, 5);
+    } else if (behavior === "slow-complete") {
+      setTimeout(() => {
+        params.onStep({
+          idx: 0,
+          agentOutput: {
+            thoughts: "Fertig",
+            memory: "Fertig",
+            action: { type: "complete", params: { success: true, text: "Spätes Ergebnis" } },
+          },
+          actionOutput: { success: true, message: "Task Complete" },
+        });
+        // Wie HyperAgent: Status ist schon completed, onComplete kommt später.
+        state.status = "completed";
+        setTimeout(() => {
+          finish({
+            taskId: "fake-task",
+            status: "completed",
+            steps: [],
+            output: "Spätes Ergebnis",
+            actionCache: {
+              taskId: "fake-task",
+              createdAt: new Date().toISOString(),
+              status: "completed",
+              steps: [],
+            },
+          });
+        }, 600);
+      }, 5);
     } else if (behavior === "cancelable") {
       setTimeout(() => {
         params.onStep({
@@ -365,6 +393,30 @@ test("Echter Runner: OpenRouter-Mapping, ohne Start-URL, Defaults", async () => 
     assert.equal(fake.lastTask.params.enableVisualMode, false);
     assert.equal(fake.lastTask.params.useDomCache, false);
     assert.equal(agent.config.cdpActions, true);
+  } finally {
+    await app.close();
+  }
+});
+
+test("Echter Runner: onComplete kommt verzögert nach Status completed → Output bleibt erhalten", async () => {
+  resetFake("slow-complete");
+  const app = await startTestApp();
+  try {
+    await storeKey(app, "openai", "sk-openai-1234");
+    const created = await request(app.baseUrl, "/api/tasks", {
+      method: "POST",
+      body: JSON.stringify({ task: "Slow-Complete-Test" }),
+    });
+    const run = await waitForRun(
+      app.baseUrl,
+      created.data.run.id,
+      (r) => r.status === "completed"
+    );
+    assert.equal(run.output, "Spätes Ergebnis");
+    assert.equal(run.error, null);
+    assert.equal(run.steps.length, 1);
+    assert.equal(run.steps[0].action.type, "complete");
+    assert.equal(fake.instances[0].closed, true);
   } finally {
     await app.close();
   }
