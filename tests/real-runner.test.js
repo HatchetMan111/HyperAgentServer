@@ -392,6 +392,7 @@ test("Echter Runner (Fake-Agent): Provider/URL/Schritte/Output/ActionCache/Close
       "--no-sandbox",
       "--disable-dev-shm-usage",
       "--disable-gpu",
+      "--window-size=1440,900",
     ]);
     assert.equal(agent.newPageCalls, 1);
     assert.equal(agent.gotoCalls.length, 1);

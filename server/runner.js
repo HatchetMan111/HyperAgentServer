@@ -602,6 +602,11 @@ class TaskManager extends EventEmitter {
     const chromeArgs = String(settings.chromeArgs || "")
       .split(/\s+/)
       .filter(Boolean);
+    // Desktop-Viewport für Website-Tests (unter Xvfb sonst nahezu quadratisch).
+    // Über eigene --window-size=... in den Chrome-Argumenten überschreibbar.
+    if (!chromeArgs.some((arg) => arg.startsWith("--window-size"))) {
+      chromeArgs.push("--window-size=1440,900");
+    }
     const debug = !!this.config.debug;
 
     const agent = new HyperAgent({

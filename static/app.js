@@ -49,6 +49,15 @@
     return TERMINAL_STATUSES.has(status);
   }
 
+  // Neue Runs tragen liveView immer explizit; alte Runs aus der Zeit vor der
+  // Live-Ansicht haben das Feld nicht und sollen kein leeres Panel zeigen.
+  function hasLiveView(run) {
+    if (!run) return false;
+    if (run.liveView === false) return false;
+    if (run.liveView === true) return true;
+    return !isTerminalStatus(run.status);
+  }
+
   function statusLabel(status) {
     const labels = {
       queued: "In Warteschlange",
@@ -554,7 +563,7 @@
     const wantsFrames =
       state.currentRun &&
       state.currentRun.id === id &&
-      state.currentRun.liveView !== false;
+      hasLiveView(state.currentRun);
     try {
       es = new EventSource(
         `/api/tasks/${encodeURIComponent(id)}/events${wantsFrames ? "?frames=1" : ""}`
@@ -912,7 +921,7 @@
   function updateLiveAction() {
     const run = state.currentRun;
     const actionEl = $("live-action");
-    if (!run || run.liveView === false) {
+    if (!run || !hasLiveView(run)) {
       actionEl.classList.add("hidden");
       actionEl.innerHTML = "";
       return;
@@ -937,7 +946,7 @@
       panel.classList.add("hidden");
       return;
     }
-    const enabled = run.liveView !== false;
+    const enabled = hasLiveView(run);
     panel.classList.toggle("hidden", !enabled);
     if (!enabled) return;
 
