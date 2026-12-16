@@ -277,6 +277,7 @@ cp "$ROOT/install/hyperagent.sh" "$TMP/solo/install/hyperagent.sh"
 run_case "$C" "$TMP/solo/install/hyperagent.sh" CTID=146 PORT=8790 MOCK_NEXTID=146
 if [[ "$(cat "$C/rc")" == "0" ]]; then ok "Exit-Code 0"; else fail "Exit-Code 0 (ist $(cat "$C/rc"))"; tail -20 "$C/out.log" | sed 's/^/     /'; fi
 assert_contains "$C/state/events.log" "archive/refs/heads/main.tar.gz" "Download-URL im CT verwendet"
+assert_contains "$C/state/events.log" "wget -q --timeout=60" "wget-Fallback für frisches Debian-LXC"
 assert_contains "$C/state/events.log" "event: inner-run" "Inner-Installer lief"
 assert_contains "$C/out.log" "erfolgreich installiert" "Summary: installiert"
 

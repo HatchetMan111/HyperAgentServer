@@ -48,6 +48,22 @@ LLM-API (OpenAI / Anthropic / Gemini / DeepSeek / OpenRouter)
 - **Code:** `/opt/hyperagent`
 - **Service:** `hyperagent-ui` (systemd, User `hyperagent`)
 
+## Alles in einem LXC – Backend, Frontend und Browser
+
+Der Einzeiler richtet **alles auf einmal** in einem einzigen LXC ein – es gibt keinen
+separaten Backend-Container oder zusätzlichen Dienst:
+
+| Bestandteil | Enthalten? | Wo / was |
+|---|---|---|
+| **Backend** | ✅ | `server/` – Express-API, Task-Runner mit `@hyperbrowser/agent`, SSE-Streaming, Warteschlange, JSON-Speicher |
+| **Frontend/Web-UI** | ✅ | `static/` – HTML/CSS/JS ohne Build-Schritt, wird vom Backend ausgeliefert |
+| **Runtime** | ✅ | Node.js 22, Google Chrome stable, Xvfb + Fonts |
+| **Service** | ✅ | systemd-Unit `hyperagent-ui` (Autostart `onboot=1`, `Restart=always`) |
+| **Konfiguration/Keys** | ⚠️ nur der Key | wird nach der Installation einmalig in der Web-UI hinterlegt (oder per Umgebungsvariable) |
+
+Nach dem Lauf ist nur noch ein Schritt nötig: WebUI öffnen und den **API-Key** in den
+Einstellungen speichern.
+
 ## Installation auf Proxmox VE
 
 Auf dem Proxmox-Host als `root`:
@@ -66,12 +82,13 @@ Der Installer:
 
 1. erstellt einen **unprivilegierten Debian-12-LXC** (Default: 2 vCPU / 4 GB RAM /
    10 GB Disk, `nesting=1`, `onboot=1`, DHCP, Port **8786**)
-2. lädt den App-Code nach `/opt/hyperagent`
+2. lädt den App-Code (Backend + Frontend) nach `/opt/hyperagent`
 3. installiert im Container Node.js 22, Google Chrome stable, Xvfb, Fonts, npm-Pakete
+   inkl. `@hyperbrowser/agent`
 4. richtet den systemd-Service `hyperagent-ui` ein
    (`xvfb-run -a -s "-screen 0 1920x1080x24" node /opt/hyperagent/server/index.js`)
 5. prüft `systemctl is-active` und `http://127.0.0.1:8786/api/health`
-6. gibt die WebUI-URL aus
+6. gibt die fertige WebUI-URL aus
 
 ### Optionen (Env vor dem Befehl)
 
@@ -110,10 +127,17 @@ pct stop 150 && pct destroy 150
 
 1. WebUI öffnen: `http://<CT-IP>:8786`
 2. **⚙️ Einstellungen** → Provider/Modell wählen, **API-Key** eingeben → *Speichern*
-   (der Key wird lokal gespeichert und nur maskiert zurückgegeben)
-3. Aufgabe formulieren (optional Start-URL), **▶ Aufgabe starten**
+   (der Key wird lokal gespeichert und nur maskiert zurückgegeben; ohne Key zeigt die
+   UI oben ein Banner und öffnet beim Startversuch direkt die Einstellungen)
+3. Aufgabe formulieren – z. B. „Öffne https://example.com und nenne mir den Seitentitel“ –
+   optional Start-URL setzen, **▶ Aufgabe starten**
 4. Live-Timeline verfolgen; bei Bedarf **Pause**, **Fortsetzen**, **Stopp**
 5. Ergebnis lesen/kopieren, **Action-Cache** herunterladen, **Erneut ausführen** oder löschen
+
+Die komplette Aufgabe läuft im Backend: Das Frontend schickt den Task an
+`POST /api/tasks`, das Backend startet HyperAgent mit Chrome unter Xvfb, streamt die
+Schritte per SSE zurück in die Timeline und speichert Ergebnis + Verlauf unter
+`/var/lib/hyperagent/data/`.
 
 ### API-Keys
 
@@ -168,13 +192,27 @@ lässt sich ein gespeicherter Key wieder löschen (danach greift ggf. die Env-Va
 npm install          # Express + @hyperbrowser/agent (Chrome nicht nötig für Mock)
 npm run dev          # Server im Mock-Modus (Port 8786, Demo ohne Browser/LLM)
 npm start            # Echtbetrieb (braucht Chrome+Xvfb+API-Key)
-npm test             # 14 Tests (API + Real-Runner mit Fake-Agent, node --test, Temp-Datenordner)
+npm test             # 15 Tests (API + Real-Runner mit Fake-Agent, node --test, Temp-Datenordner)
 
 bash harness/run.sh  # Installer-Tests gegen gemockte pct/pveam/pvesh + shellcheck
 ```
 
-Stand: **14 npm-Tests grün**, **Harness 41/41 Checks grün** (Neuinstallation, Update,
+Stand: **15 npm-Tests grün**, **Harness 42/42 Checks grün** (Neuinstallation, Update,
 Fremd-CT-Ausweich, Remote-Zweig, Validierung, `shellcheck` sauber).
+
+## Verifiziert auf Proxmox
+
+Der komplette Ablauf wurde auf **Proxmox VE 9.1** in einem unprivilegierten
+Debian-12-LXC (CT 109, 2 vCPU / 4 GB RAM / 10 GB Disk, `nesting=1`) getestet:
+
+- Einzeiler-Installation inkl. Update-Modus, Node.js v22.24.0, Google Chrome 159,
+  Xvfb; Service `hyperagent-ui` aktiv, WebUI per HTTP 200 erreichbar
+- Echter Chrome-Start unter Xvfb als Service-User `hyperagent` (Beispielseite geladen)
+- End-to-End-Task über die Web-UI → Backend → HyperAgent → Chrome → LLM-Aufruf → SSE →
+  Ergebnis + Action-Cache (mit lokalem OpenAI-kompatiblem Test-Endpunkt; für echte
+  Provider einfach den API-Key in den Einstellungen hinterlegen)
+- `pct reboot` des Containers: Service startet automatisch und ist nach wenigen Sekunden
+  wieder `healthy`
 
 Mock-Modus (`HYPERAGENT_MOCK=1`): simuliert eine Aufgabe mit 4 Schritten und einem
 Demo-Ergebnis – ideal für UI-Entwicklung/Preview ohne API-Kosten.
