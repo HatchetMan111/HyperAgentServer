@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080c15">
+  <meta name="description" content="HyperAgent Studio – KI-gesteuerte Browser-Automatisierung, selbst gehostet im eigenen Netzwerk.">
+  <title>HyperAgent Studio</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%235b7cff'/%3E%3Cstop offset='1' stop-color='%23a855f7'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M32 12l4.5 12.5L49 29l-12.5 4.5L32 46l-4.5-12.5L15 29l12.5-4.5z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="svg-sprite" aria-hidden="true">
+    <symbol id="i-spark" viewBox="0 0 24 24">
+      <path d="M12 2.5l2.4 6.6 6.6 2.4-6.6 2.4L12 20.5l-2.4-6.6L3 11.5l6.6-2.4L12 2.5z" fill="currentColor"/>
+      <path d="M19 3.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1z" fill="currentColor" opacity=".7"/>
+    </symbol>
+    <symbol id="i-play" viewBox="0 0 24 24">
+      <path d="M7 4.5v15a1 1 0 0 0 1.52.85l12-7.5a1 1 0 0 0 0-1.7l-12-7.5A1 1 0 0 0 7 4.5z" fill="currentColor"/>
+    </symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24">
+      <rect x="6" y="4.5" width="4" height="15" rx="1.2" fill="currentColor"/>
+      <rect x="14" y="4.5" width="4" height="15" rx="1.2" fill="currentColor"/>
+    </symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24">
+      <rect x="6" y="6" width="12" height="12" rx="2.2" fill="currentColor"/>
+    </symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24">
+      <path d="M21 12a9 9 0 1 1-2.64-6.36" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <polyline points="21 3 21 9 15 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24">
+      <polyline points="3 6 5 6 21 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24">
+      <rect x="9" y="9" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <polyline points="20 6 9 17 4 12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-x" viewBox="0 0 24 24">
+      <line x1="18" y1="6" x2="6" y2="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <line x1="6" y1="6" x2="18" y2="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24">
+      <polyline points="6 9 12 15 18 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      <line x1="2.5" y1="12" x2="21.5" y2="12" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      <path d="M12 2.5a14.5 14.5 0 0 1 3.8 9.5 14.5 14.5 0 0 1-3.8 9.5 14.5 14.5 0 0 1-3.8-9.5A14.5 14.5 0 0 1 12 2.5z" fill="none" stroke="currentColor" stroke-width="1.8"/>
+    </symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24">
+      <path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="12" y1="9" x2="12" y2="13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="12" cy="17" r="1.1" fill="currentColor"/>
+    </symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/>
+      <polyline points="12 7 12 12 15.5 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24">
+      <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24">
+      <polyline points="4 17 10 11 4 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="12" y1="19" x2="20" y2="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-download" viewBox="0 0 24 24">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <polyline points="7 10 12 15 17 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="12" y1="15" x2="12" y2="3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24">
+      <line x1="4" y1="21" x2="4" y2="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <line x1="4" y1="10" x2="4" y2="3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <line x1="12" y1="21" x2="12" y2="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <line x1="12" y1="8" x2="12" y2="3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <line x1="20" y1="21" x2="20" y2="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <line x1="20" y1="12" x2="20" y2="3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <line x1="1" y1="14" x2="7" y2="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <line x1="9" y1="8" x2="15" y2="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <line x1="17" y1="16" x2="23" y2="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24">
+      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="currentColor"/>
+    </symbol>
+    <symbol id="i-link" viewBox="0 0 24 24">
+      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+  </svg>
+
+  <div class="backdrop-glow" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg class="icon"><use href="#i-spark"></use></svg>
+      </div>
+      <div class="brand-text">
+        <h1>HyperAgent <span>Studio</span></h1>
+        <p>KI-gesteuerte Browser-Automatisierung · selbst gehostet</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="pill provider-pill" id="provider-badge" title="LLM für neue Aufgaben">
+        <span class="pill-dot"></span><span id="provider-badge-text">–</span>
+      </div>
+      <div class="pill runtime-pill idle" id="runtime-badge">
+        <span class="pill-dot"></span><span id="runtime-badge-text">Bereit</span>
+      </div>
+      <button type="button" class="btn btn-ghost settings-trigger" id="settings-btn">
+        <svg class="icon"><use href="#i-sliders"></use></svg><span>Einstellungen</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="banner hidden" id="key-banner" role="status">
+    <svg class="icon banner-icon"><use href="#i-alert"></use></svg>
+    <div class="banner-text" id="key-banner-text"></div>
+    <button type="button" class="btn btn-sm btn-primary" id="key-banner-btn">API-Key hinterlegen</button>
+  </div>
+
+  <main class="layout">
+    <section class="card composer" aria-labelledby="composer-title">
+      <div class="card-head">
+        <div>
+          <span class="eyebrow">Neue Aufgabe</span>
+          <h2 id="composer-title">Was soll der Browser tun?</h2>
+        </div>
+        <span class="shortcut-hint" title="Strg + Enter startet die Aufgabe">Ctrl ↵</span>
+      </div>
+      <form id="task-form" autocomplete="off">
+        <div class="textarea-wrap">
+          <label class="sr-only" for="task-input">Aufgabe</label>
+          <textarea id="task-input" rows="5" maxlength="8000" required
+            placeholder="Beschreibe in natürlicher Sprache, was der Browser erledigen soll – z. B. „Öffne news.ycombinator.com und fasse die 5 wichtigsten Artikel zusammen.“"></textarea>
+          <div class="char-count"><span id="char-count">0</span> / 8000</div>
+        </div>
+
+        <div class="examples" aria-label="Beispielaufgaben">
+          <button type="button" class="chip" data-example="Öffne https://news.ycombinator.com und fasse die 5 wichtigsten Artikel kurz zusammen.">📰 News zusammenfassen</button>
+          <button type="button" class="chip" data-example="Gehe auf https://www.wikipedia.org, suche nach „Browser-Automatisierung“ und extrahiere die Einleitung.">🔎 Wikipedia recherchieren</button>
+          <button type="button" class="chip" data-example="Öffne https://example.com und nenne mir den Seitentitel sowie alle Links.">🔗 Seite auslesen</button>
+        </div>
+
+        <div class="field">
+          <label for="url-input">Start-URL <span class="opt">optional</span></label>
+          <div class="input-with-icon">
+            <svg class="icon"><use href="#i-globe"></use></svg>
+            <input type="text" id="url-input" inputmode="url" placeholder="https://…">
+          </div>
+        </div>
+
+        <details class="advanced">
+          <summary>
+            <span>Erweiterte Optionen</span>
+            <svg class="icon chevron"><use href="#i-chevron"></use></svg>
+          </summary>
+          <div class="advanced-body">
+            <div class="grid-2">
+              <div class="field">
+                <label for="provider-select">LLM-Provider</label>
+                <select id="provider-select"></select>
+              </div>
+              <div class="field">
+                <label for="model-input">Modell</label>
+                <input type="text" id="model-input" list="model-list" placeholder="Modellname">
+                <datalist id="model-list"></datalist>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="max-steps">Max. Schritte</label>
+                <input type="number" id="max-steps" min="1" max="100" value="30">
+              </div>
+              <div class="field checkbox-stack">
+                <label class="check"><input type="checkbox" id="visual-mode"><span>Visueller Modus <small>Screenshots + Overlays</small></span></label>
+                <label class="check"><input type="checkbox" id="use-dom-cache"><span>DOM-Cache <small>schnellere Schritte</small></span></label>
+                <label class="check"><input type="checkbox" id="cdp-actions" checked><span>CDP-Aktionen <small>nativ über DevTools</small></span></label>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <button type="submit" class="btn btn-primary btn-lg btn-block" id="start-btn">
+          <svg class="icon"><use href="#i-play"></use></svg>
+          <span id="start-btn-label">Aufgabe starten</span>
+        </button>
+      </form>
+      <p class="composer-foot" id="composer-foot"></p>
+    </section>
+
+    <section class="card workspace" id="workspace" aria-live="polite">
+      <div class="empty-state" id="empty-state">
+        <div class="empty-orbit" aria-hidden="true">
+          <div class="orbit-ring"></div>
+          <div class="orbit-core">
+            <svg class="icon"><use href="#i-spark"></use></svg>
+          </div>
+        </div>
+        <h2>Bereit für deine erste Aufgabe</h2>
+        <p>Beschreibe links in natürlicher Sprache, was HyperAgent im Browser erledigen soll. Der Agent plant jeden Schritt selbst – du siehst live mit, was er tut, und bekommst am Ende das Ergebnis.</p>
+        <ol class="empty-tips">
+          <li><span>1</span><div><strong>API-Key hinterlegen</strong><small>OpenAI, Anthropic, Gemini, DeepSeek oder OpenRouter – in den Einstellungen.</small></div></li>
+          <li><span>2</span><div><strong>Aufgabe formulieren</strong><small>Start-URL optional, natürliche Sprache genügt.</small></div></li>
+          <li><span>3</span><div><strong>Schritte verfolgen</strong><small>Live-Timeline, pausieren, stoppen, Ergebnis kopieren.</small></div></li>
+        </ol>
+      </div>
+
+      <div class="run-view hidden" id="run-view">
+        <div class="run-head">
+          <div class="run-title-row">
+            <div class="status-pill" id="run-status"><span class="dot"></span><span id="run-status-text">Bereit</span></div>
+            <div class="run-id" id="run-id"></div>
+          </div>
+          <h2 class="run-task" id="run-task"></h2>
+          <div class="run-meta" id="run-meta"></div>
+          <div class="run-actions">
+            <button type="button" class="btn btn-sm" id="pause-btn"></button>
+            <button type="button" class="btn btn-sm btn-danger" id="cancel-btn"></button>
+            <button type="button" class="btn btn-sm" id="rerun-btn"></button>
+            <button type="button" class="btn btn-sm btn-danger-ghost" id="delete-btn"></button>
+          </div>
+        </div>
+
+        <div class="error-box hidden" id="run-error" role="alert"></div>
+
+        <div class="result-box hidden" id="result-box">
+          <div class="result-head">
+            <div class="section-label"><svg class="icon"><use href="#i-check"></use></svg> Ergebnis</div>
+            <div class="result-tools">
+              <button type="button" class="btn btn-xs btn-ghost" id="copy-output-btn">
+                <svg class="icon"><use href="#i-copy"></use></svg> Kopieren
+              </button>
+              <a class="btn btn-xs btn-ghost hidden" id="cache-link" download>
+                <svg class="icon"><use href="#i-download"></use></svg> Action-Cache
+              </a>
+            </div>
+          </div>
+          <pre class="result-output" id="run-output"></pre>
+        </div>
+
+        <div class="timeline-section">
+          <div class="section-head">
+            <div class="section-label">
+              <svg class="icon"><use href="#i-activity"></use></svg> Schritte
+              <span class="count-badge" id="step-count">0</span>
+            </div>
+            <div class="live-indicator hidden" id="live-indicator"><span class="pulse-dot"></span><span id="live-indicator-text">läuft live</span></div>
+          </div>
+          <div class="timeline" id="steps-timeline"></div>
+          <div class="timeline-empty" id="timeline-empty">Noch keine Schritte – der Agent startet gleich …</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card history" aria-labelledby="history-title">
+      <div class="card-head">
+        <div>
+          <span class="eyebrow">Archiv</span>
+          <h2 id="history-title">Verlauf</h2>
+        </div>
+        <span class="count-badge" id="history-count">0</span>
+      </div>
+      <div class="history-list" id="history-list"></div>
+      <div class="history-empty" id="history-empty">Noch keine Aufgaben gestartet.</div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    HyperAgent Studio <span class="footer-dot">·</span> <span id="footer-version">v1.0.0</span>
+    <span class="footer-dot">·</span> läuft lokal in deinem Netzwerk
+  </footer>
+
+  <div class="modal-backdrop hidden" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal" role="document">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">Konfiguration</span>
+          <h2 id="settings-title">Einstellungen</h2>
+        </div>
+        <button type="button" class="icon-btn" id="settings-close" aria-label="Einstellungen schließen">
+          <svg class="icon"><use href="#i-x"></use></svg>
+        </button>
+      </div>
+      <form id="settings-form" autocomplete="off">
+        <div class="modal-body">
+          <section class="settings-section">
+            <h3>LLM-Provider</h3>
+            <div class="grid-2">
+              <div class="field">
+                <label for="settings-provider">Provider</label>
+                <select id="settings-provider"></select>
+              </div>
+              <div class="field">
+                <label for="settings-model">Modell</label>
+                <input type="text" id="settings-model" list="settings-model-list" placeholder="Modellname">
+                <datalist id="settings-model-list"></datalist>
+              </div>
+            </div>
+            <div class="field">
+              <label for="settings-key">API-Key <span class="key-status" id="settings-key-status"></span></label>
+              <input type="password" id="settings-key" autocomplete="new-password" placeholder="Key eingeben…">
+              <p class="help" id="settings-key-help">Wird nur lokal gespeichert und in der UI maskiert angezeigt. Leer lassen behält einen vorhandenen Key.</p>
+              <label class="check hidden" id="settings-remove-key-wrap">
+                <input type="checkbox" id="settings-remove-key">
+                <span>Gespeicherten Key entfernen</span>
+              </label>
+            </div>
+          </section>
+
+          <section class="settings-section">
+            <h3>Standardwerte für neue Aufgaben</h3>
+            <div class="grid-2">
+              <div class="field">
+                <label for="settings-max-steps">Max. Schritte</label>
+                <input type="number" id="settings-max-steps" min="1" max="100">
+              </div>
+              <div class="field">
+                <label for="settings-concurrency">Gleichzeitige Aufgaben</label>
+                <input type="number" id="settings-concurrency" min="1" max="3">
+                <p class="help">1 = nacheinander (empfohlen in kleinen LXCs).</p>
+              </div>
+            </div>
+            <div class="checkbox-row">
+              <label class="check"><input type="checkbox" id="settings-visual-mode"><span>Visueller Modus</span></label>
+              <label class="check"><input type="checkbox" id="settings-use-dom-cache"><span>DOM-Cache</span></label>
+              <label class="check"><input type="checkbox" id="settings-cdp-actions"><span>CDP-Aktionen</span></label>
+            </div>
+          </section>
+
+          <section class="settings-section">
+            <h3>Browser (Chrome unter Xvfb)</h3>
+            <div class="field">
+              <label for="settings-chrome-args">Chrome-Argumente</label>
+              <input type="text" id="settings-chrome-args" placeholder="--no-sandbox --disable-dev-shm-usage --disable-gpu">
+              <p class="help">LXC-Standard: <code>--no-sandbox --disable-dev-shm-usage --disable-gpu</code>. Xvfb startet automatisch über den systemd-Service.</p>
+            </div>
+            <div class="env-info" id="settings-runtime-info"></div>
+          </section>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn" id="settings-cancel">Abbrechen</button>
+          <button type="submit" class="btn btn-primary" id="settings-save">
+            <svg class="icon"><use href="#i-check"></use></svg> Speichern
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toast-container" aria-live="assertive"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

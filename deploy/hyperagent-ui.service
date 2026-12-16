@@ -1,0 +1,24 @@
+[Unit]
+Description=HyperAgent Studio – Web-UI für HyperAgent
+Documentation=https://github.com/HatchetMan111/HyperAgentServer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hyperagent
+Group=hyperagent
+WorkingDirectory=/opt/hyperagent
+Environment=NODE_ENV=production
+Environment=HOST=0.0.0.0
+Environment=PORT=@PORT@
+Environment=HYPERAGENT_DATA_DIR=/var/lib/hyperagent/data
+Environment=HOME=/var/lib/hyperagent
+EnvironmentFile=-/opt/hyperagent/.env
+ExecStart=/usr/bin/xvfb-run -a -s "-screen 0 1920x1080x24" /usr/bin/node /opt/hyperagent/server/index.js
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target
