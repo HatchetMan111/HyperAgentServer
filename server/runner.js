@@ -39,12 +39,12 @@ function installClickFxInFrame() {
       el.style.position = "fixed";
       el.style.left = `${event.clientX}px`;
       el.style.top = `${event.clientY}px`;
-      el.style.width = "28px";
-      el.style.height = "28px";
-      el.style.margin = "-14px 0 0 -14px";
-      el.style.border = "3px solid #ff4d6d";
+      el.style.width = "34px";
+      el.style.height = "34px";
+      el.style.margin = "-17px 0 0 -17px";
+      el.style.border = "4px solid #ff1744";
       el.style.borderRadius = "50%";
-      el.style.background = "rgba(255, 77, 109, 0.18)";
+      el.style.background = "rgba(255, 23, 68, 0.2)";
       el.style.boxSizing = "border-box";
       el.style.pointerEvents = "none";
       el.style.zIndex = "2147483647";
@@ -52,15 +52,16 @@ function installClickFxInFrame() {
       try {
         el.animate(
           [
-            { transform: "scale(0.35)", opacity: 0.95 },
+            { transform: "scale(0.35)", opacity: 1 },
+            { transform: "scale(1)", opacity: 0.9, offset: 0.35 },
             { transform: "scale(1.8)", opacity: 0 },
           ],
-          { duration: 650, easing: "ease-out" }
+          { duration: 1500, easing: "ease-out" }
         );
       } catch (_err) {
         // Web Animations API nicht verfügbar – Kreis bleibt kurz sichtbar
       }
-      setTimeout(() => el.remove(), 700);
+      setTimeout(() => el.remove(), 1600);
     } catch (_err) {
       // Overlay ist optional – Fehler nicht an den Agenten weiterreichen
     }
