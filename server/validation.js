@@ -69,7 +69,7 @@ function normalizeSettingsPatch(body, currentSettings, config) {
     updates.concurrency = intInRange(body.concurrency, "concurrency", 1, 3);
   }
 
-  for (const field of ["visualMode", "useDomCache", "cdpActions"]) {
+  for (const field of ["visualMode", "useDomCache", "cdpActions", "liveView"]) {
     if (field in body) {
       if (typeof body[field] !== "boolean") {
         throw new ApiError(400, `${field} muss true oder false sein.`, {
@@ -256,6 +256,7 @@ function normalizeTaskInput(body, settings, config) {
     visualMode: boolOr(body.visualMode, settings.visualMode),
     useDomCache: boolOr(body.useDomCache, settings.useDomCache),
     cdpActions: boolOr(body.cdpActions, settings.cdpActions),
+    liveView: boolOr(body.liveView, settings.liveView),
   };
 }
 

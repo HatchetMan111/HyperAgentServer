@@ -70,7 +70,7 @@ class Store {
     ) {
       settings.concurrency = parsed.concurrency;
     }
-    for (const field of ["visualMode", "useDomCache", "cdpActions"]) {
+    for (const field of ["visualMode", "useDomCache", "cdpActions", "liveView"]) {
       if (typeof parsed[field] === "boolean") settings[field] = parsed[field];
     }
     if (

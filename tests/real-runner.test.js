@@ -49,7 +49,9 @@ class FakeHyperAgent {
     this.config = config;
     this.closed = false;
     this.newPageCalls = 0;
+    this.screenshotCalls = 0;
     this.gotoCalls = [];
+    this.context = null;
     fake.instances.push(this);
   }
 
@@ -60,8 +62,17 @@ class FakeHyperAgent {
         this.gotoCalls.push({ url, opts });
         if (fake.gotoError) throw new Error(fake.gotoError);
       },
+      isClosed: () => false,
+      url: () => "https://example.com/",
+      frames: () => [],
+      screenshot: async () => {
+        this.screenshotCalls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        return Buffer.from("FAKEJPEGDATA");
+      },
     };
     this.page = page;
+    this.context = { pages: () => [page] };
     return page;
   }
 
@@ -230,12 +241,13 @@ function resetFake(behavior = "success") {
   fake.lastTask = null;
 }
 
-async function startTestApp() {
+async function startTestApp(options = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hyperagent-real-test-"));
   const { app, manager } = createApp({
     dataDir,
     host: "127.0.0.1",
     mock: false,
+    liveFrameIntervalMs: options.liveFrameIntervalMs ?? 40,
   });
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -285,6 +297,62 @@ async function storeKey(app, provider, key) {
     body: JSON.stringify({ keys: { [provider]: key } }),
   });
   assert.equal(res.res.status, 200);
+}
+
+async function waitForClosed(timeoutMs = 3000) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    if (fake.closedCount > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("Timeout beim Warten auf closeAgent");
+}
+
+function collectSse(url, timeoutMs = 5000) {
+  return new Promise((resolve, reject) => {
+    const req = http.get(url, (res) => {
+      let body = "";
+      const timer = setTimeout(() => {
+        req.destroy();
+        reject(new Error("SSE-Timeout"));
+      }, timeoutMs);
+      res.setEncoding("utf8");
+      res.on("data", (chunk) => {
+        body += chunk;
+      });
+      res.on("end", () => {
+        clearTimeout(timer);
+        resolve(body);
+      });
+      res.on("error", (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+    });
+    req.on("error", (err) => reject(err));
+  });
+}
+
+function parseSse(text) {
+  return text
+    .split("\n\n")
+    .map((block) => {
+      let event = "message";
+      const dataParts = [];
+      for (const line of block.split("\n")) {
+        if (line.startsWith("event:")) event = line.slice(6).trim();
+        else if (line.startsWith("data:")) dataParts.push(line.slice(5).trim());
+      }
+      if (!dataParts.length) return null;
+      let data = null;
+      try {
+        data = JSON.parse(dataParts.join("\n"));
+      } catch (_err) {
+        data = dataParts.join("\n");
+      }
+      return { event, data };
+    })
+    .filter(Boolean);
 }
 
 test("Echter Runner (Fake-Agent): Provider/URL/Schritte/Output/ActionCache/Close", async () => {
@@ -350,6 +418,7 @@ test("Echter Runner (Fake-Agent): Provider/URL/Schritte/Output/ActionCache/Close
     assert.equal(run.steps[0].message, "Fake-Schritt");
     assert.equal(run.hasActionCache, true);
     assert.ok(run.durationMs >= 0);
+    await waitForClosed();
     assert.equal(agent.closed, true);
     assert.equal(fake.closedCount, 1);
 
@@ -387,12 +456,87 @@ test("Echter Runner: OpenRouter-Mapping, ohne Start-URL, Defaults", async () => 
     assert.equal(agent.config.llm.baseURL, "https://openrouter.ai/api/v1");
     assert.equal(agent.config.llm.model, "openai/gpt-4o");
     assert.equal(agent.config.llm.apiKey, "sk-or-9999");
-    assert.equal(agent.newPageCalls, 0);
-    assert.equal(fake.lastTask.initPage, undefined);
+    assert.equal(agent.newPageCalls, 1);
+    assert.equal(fake.lastTask.initPage, agent.page);
     assert.equal(fake.lastTask.params.maxSteps, 30);
     assert.equal(fake.lastTask.params.enableVisualMode, false);
     assert.equal(fake.lastTask.params.useDomCache, false);
     assert.equal(agent.config.cdpActions, true);
+    await waitForClosed();
+  } finally {
+    await app.close();
+  }
+});
+
+test("Echter Runner: liveView=false legt keine Seite an", async () => {
+  resetFake("success");
+  const app = await startTestApp();
+  try {
+    await storeKey(app, "openai", "sk-openai-1234");
+    const created = await request(app.baseUrl, "/api/tasks", {
+      method: "POST",
+      body: JSON.stringify({ task: "Ohne Live-Ansicht", liveView: false }),
+    });
+    assert.equal(created.res.status, 201);
+    assert.equal(created.data.run.liveView, false);
+    const run = await waitForRun(
+      app.baseUrl,
+      created.data.run.id,
+      (r) => r.status === "completed"
+    );
+    assert.equal(run.liveView, false);
+    const agent = fake.instances[0];
+    assert.equal(agent.newPageCalls, 0);
+    assert.equal(fake.lastTask.initPage, undefined);
+    await waitForClosed();
+  } finally {
+    await app.close();
+  }
+});
+
+test("Live-Ansicht: frame-Events mit Screenshot bei frames=1", async () => {
+  resetFake("slow-complete");
+  const app = await startTestApp({ liveFrameIntervalMs: 30 });
+  try {
+    await storeKey(app, "openai", "sk-openai-1234");
+    const created = await request(app.baseUrl, "/api/tasks", {
+      method: "POST",
+      body: JSON.stringify({ task: "Live-Frame-Test" }),
+    });
+    const id = created.data.run.id;
+    const raw = await collectSse(
+      `${app.baseUrl}/api/tasks/${id}/events?frames=1`,
+      5000
+    );
+    const events = parseSse(raw);
+    const frames = events.filter((e) => e.event === "frame");
+    assert.ok(frames.length >= 1, "mindestens ein frame-Event erwartet");
+    assert.equal(frames[0].data.id, id);
+    assert.equal(frames[0].data.mime, "image/jpeg");
+    assert.equal(frames[0].data.url, "https://example.com/");
+    assert.equal(
+      Buffer.from(frames[0].data.data, "base64").toString(),
+      "FAKEJPEGDATA"
+    );
+    const complete = events.find((e) => e.event === "complete");
+    assert.equal(complete.data.run.status, "completed");
+    assert.ok(fake.instances[0].screenshotCalls >= 1);
+    await waitForClosed();
+
+    // Ohne frames=1 wird kein Live-Viewer registriert → keine frame-Events
+    resetFake("slow-complete");
+    const created2 = await request(app.baseUrl, "/api/tasks", {
+      method: "POST",
+      body: JSON.stringify({ task: "Ohne Frame-Abo" }),
+    });
+    const raw2 = await collectSse(
+      `${app.baseUrl}/api/tasks/${created2.data.run.id}/events`,
+      5000
+    );
+    const events2 = parseSse(raw2);
+    assert.equal(events2.filter((e) => e.event === "frame").length, 0);
+    assert.equal(fake.instances[0].screenshotCalls, 0);
+    await waitForClosed();
   } finally {
     await app.close();
   }
@@ -416,6 +560,7 @@ test("Echter Runner: onComplete kommt verzögert nach Status completed → Outpu
     assert.equal(run.error, null);
     assert.equal(run.steps.length, 1);
     assert.equal(run.steps[0].action.type, "complete");
+    await waitForClosed();
     assert.equal(fake.instances[0].closed, true);
   } finally {
     await app.close();
@@ -439,6 +584,7 @@ test("Echter Runner: Fehler über error-Emitter", async () => {
     assert.equal(run.error, "LLM kaputt");
     assert.equal(run.steps.length, 0);
     assert.ok(run.finishedAt);
+    await waitForClosed();
     assert.equal(fake.instances[0].closed, true);
     assert.equal(fake.closedCount, 1);
   } finally {
@@ -463,6 +609,7 @@ test("Echter Runner: failed-Status nutzt letzten Schritt als Fehlermeldung", asy
     assert.match(run.error, /Task fehlgeschlagen: Element nicht gefunden/);
     assert.equal(run.steps.length, 1);
     assert.equal(run.steps[0].success, false);
+    await waitForClosed();
     assert.equal(fake.instances[0].closed, true);
   } finally {
     await app.close();
@@ -492,6 +639,7 @@ test("Echter Runner: Abbrechen während des Laufs", async () => {
     );
     assert.equal(final.error, null);
     assert.equal(final.steps.length, 1);
+    await waitForClosed();
     assert.equal(fake.instances[0].closed, true);
   } finally {
     await app.close();
@@ -518,6 +666,7 @@ test("Echter Runner: Browser-Fehler beim Öffnen der Start-URL", async () => {
     );
     assert.match(run.error, /ERR_NAME_NOT_RESOLVED/);
     assert.equal(fake.instances.length, 1);
+    await waitForClosed();
     assert.equal(fake.instances[0].closed, true);
   } finally {
     await app.close();

@@ -62,6 +62,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   visualMode: false,
   useDomCache: false,
   cdpActions: true,
+  liveView: true,
   chromeArgs: "--no-sandbox --disable-dev-shm-usage --disable-gpu",
   keys: {},
 });
@@ -89,6 +90,11 @@ function createConfig(overrides = {}) {
     mock: overrides.mock ?? env.HYPERAGENT_MOCK === "1",
     mockDelayMs:
       overrides.mockDelayMs ?? parsePositiveInt(env.HYPERAGENT_MOCK_DELAY_MS, 650),
+    liveFrameIntervalMs:
+      overrides.liveFrameIntervalMs ??
+      parsePositiveInt(env.LIVE_FRAME_INTERVAL_MS, 600),
+    liveFrameQuality:
+      overrides.liveFrameQuality ?? parsePositiveInt(env.LIVE_FRAME_QUALITY, 60),
     debug: overrides.debug ?? env.HYPERAGENT_DEBUG === "1",
     historyLimit: parsePositiveInt(
       overrides.historyLimit ?? env.HYPERAGENT_HISTORY_LIMIT,

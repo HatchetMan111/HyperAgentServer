@@ -148,6 +148,9 @@ function createApp(overrides = {}) {
       return;
     }
 
+    const wantsFrames = req.query.frames === "1" || req.query.frames === "true";
+    if (wantsFrames) manager.addLiveViewer(id);
+
     const heartbeat = setInterval(() => {
       if (closed) return;
       try {
@@ -157,9 +160,13 @@ function createApp(overrides = {}) {
       }
     }, 15000);
 
+    let cleaned = false;
     const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
       clearInterval(heartbeat);
       manager.off("event", onEvent);
+      if (wantsFrames) manager.removeLiveViewer(id);
     };
 
     const onEvent = (evt) => {
@@ -167,8 +174,7 @@ function createApp(overrides = {}) {
       send(evt.type, evt.payload);
       if (evt.type === "complete") {
         closed = true;
-        clearInterval(heartbeat);
-        manager.off("event", onEvent);
+        cleanup();
         try {
           res.end();
         } catch (_err) {
@@ -178,7 +184,10 @@ function createApp(overrides = {}) {
     };
 
     manager.on("event", onEvent);
-    req.on("close", cleanup);
+    req.on("close", () => {
+      closed = true;
+      cleanup();
+    });
   });
 
   api.use((_req, _res, next) => {

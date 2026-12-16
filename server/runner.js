@@ -15,6 +15,59 @@ function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function escapeXml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+// Wird in jede Seite/jeden Frame injiziert: zeichnet bei Klicks einen roten
+// Kreis, damit man in der Live-Ansicht sieht, wohin der Agent klickt.
+// (Wird von Playwright in den Browser-Kontext serialisiert und dort ausgeführt.)
+function installClickFxInFrame() {
+  if (window.__haClickFxInstalled) return;
+  window.__haClickFxInstalled = true;
+  const show = (event) => {
+    try {
+      const target = document.body || document.documentElement;
+      if (!target) return;
+      const el = document.createElement("div");
+      el.setAttribute("aria-hidden", "true");
+      el.style.position = "fixed";
+      el.style.left = `${event.clientX}px`;
+      el.style.top = `${event.clientY}px`;
+      el.style.width = "28px";
+      el.style.height = "28px";
+      el.style.margin = "-14px 0 0 -14px";
+      el.style.border = "3px solid #ff4d6d";
+      el.style.borderRadius = "50%";
+      el.style.background = "rgba(255, 77, 109, 0.18)";
+      el.style.boxSizing = "border-box";
+      el.style.pointerEvents = "none";
+      el.style.zIndex = "2147483647";
+      target.appendChild(el);
+      try {
+        el.animate(
+          [
+            { transform: "scale(0.35)", opacity: 0.95 },
+            { transform: "scale(1.8)", opacity: 0 },
+          ],
+          { duration: 650, easing: "ease-out" }
+        );
+      } catch (_err) {
+        // Web Animations API nicht verfügbar – Kreis bleibt kurz sichtbar
+      }
+      setTimeout(() => el.remove(), 700);
+    } catch (_err) {
+      // Overlay ist optional – Fehler nicht an den Agenten weiterreichen
+    }
+  };
+  window.addEventListener("mousedown", show, true);
+}
+
 class TaskManager extends EventEmitter {
   constructor({ config, store }) {
     super();
@@ -24,10 +77,25 @@ class TaskManager extends EventEmitter {
     this.queue = [];
     this.active = 0;
     this.closed = false;
+    this.liveViewers = new Map();
   }
 
   emitEvent(id, type, payload) {
     this.emit("event", { id, type, payload });
+  }
+
+  addLiveViewer(id) {
+    this.liveViewers.set(id, (this.liveViewers.get(id) || 0) + 1);
+  }
+
+  removeLiveViewer(id) {
+    const count = (this.liveViewers.get(id) || 0) - 1;
+    if (count <= 0) this.liveViewers.delete(id);
+    else this.liveViewers.set(id, count);
+  }
+
+  hasLiveViewers(id) {
+    return (this.liveViewers.get(id) || 0) > 0;
   }
 
   startTask(body) {
@@ -209,6 +277,9 @@ class TaskManager extends EventEmitter {
       cancelRequested: false,
       pauseRequested: false,
       finalized: false,
+      livePage: null,
+      livePromise: null,
+      liveCaptureStopped: false,
     };
     this.controls.set(runId, control);
 
@@ -246,6 +317,15 @@ class TaskManager extends EventEmitter {
         );
       }
     } finally {
+      control.liveCaptureStopped = true;
+      if (control.livePromise) {
+        try {
+          await control.livePromise;
+        } catch (_err) {
+          // Capture-Fehler sind nicht kritisch
+        }
+        control.livePromise = null;
+      }
       if (control.agent) {
         try {
           await control.agent.closeAgent();
@@ -262,7 +342,10 @@ class TaskManager extends EventEmitter {
 
   finishRun(runId, patch, control) {
     if (control && control.finalized) return; // bereits abgeschlossen
-    if (control) control.finalized = true;
+    if (control) {
+      control.finalized = true;
+      control.liveCaptureStopped = true;
+    }
     const run = this.store.getRun(runId);
     if (!run) return;
 
@@ -335,6 +418,137 @@ class TaskManager extends EventEmitter {
     }
   }
 
+  pickLivePage(agent, control) {
+    try {
+      const context = agent && agent.context;
+      if (context && typeof context.pages === "function") {
+        const pages = context.pages();
+        for (let i = pages.length - 1; i >= 0; i -= 1) {
+          const candidate = pages[i];
+          try {
+            if (
+              candidate &&
+              (typeof candidate.isClosed !== "function" || !candidate.isClosed())
+            ) {
+              return candidate;
+            }
+          } catch (_err) {
+            // weiter suchen
+          }
+        }
+      }
+    } catch (_err) {
+      // Fallback auf die initiale Seite
+    }
+    const page = control.livePage;
+    if (!page) return null;
+    try {
+      if (typeof page.isClosed === "function" && page.isClosed()) return null;
+    } catch (_err) {
+      return null;
+    }
+    return page;
+  }
+
+  async installClickFx(page) {
+    if (!page || typeof page.frames !== "function") return;
+    let frames = [];
+    try {
+      frames = page.frames();
+    } catch (_err) {
+      return;
+    }
+    for (const frame of frames) {
+      try {
+        await frame.evaluate(installClickFxInFrame);
+      } catch (_err) {
+        // Frame kann während der Navigation verschwinden
+      }
+    }
+  }
+
+  async waitLiveInterval(control, ms) {
+    const deadline = Date.now() + ms;
+    while (
+      !control.liveCaptureStopped &&
+      !control.finalized &&
+      Date.now() < deadline
+    ) {
+      await delay(Math.min(100, Math.max(10, deadline - Date.now())));
+    }
+  }
+
+  async runLiveCapture(runId, agent, control) {
+    const interval = Math.max(150, Number(this.config.liveFrameIntervalMs) || 600);
+    const quality = Math.min(
+      90,
+      Math.max(25, Number(this.config.liveFrameQuality) || 60)
+    );
+    while (!control.liveCaptureStopped && !control.finalized) {
+      const run = this.store.getRun(runId);
+      if (!run || isTerminal(run.status)) break;
+      if (this.hasLiveViewers(runId)) {
+        try {
+          const page = this.pickLivePage(agent, control);
+          if (page) {
+            await this.installClickFx(page);
+            const buffer = await page.screenshot({
+              type: "jpeg",
+              quality,
+              timeout: 4000,
+              caret: "hide",
+              animations: "allow",
+              scale: "css",
+            });
+            if (buffer && buffer.length && !control.liveCaptureStopped) {
+              let url = "";
+              try {
+                url = typeof page.url === "function" ? page.url() : "";
+              } catch (_err) {
+                url = "";
+              }
+              this.emitEvent(runId, "frame", {
+                id: runId,
+                ts: Date.now(),
+                mime: "image/jpeg",
+                data: buffer.toString("base64"),
+                url,
+              });
+            }
+          }
+        } catch (_err) {
+          // Seite navigiert/geschlossen oder Screenshot-Timeout: nächster Tick
+        }
+      }
+      await this.waitLiveInterval(control, interval);
+    }
+  }
+
+  emitMockFrame(runId, run) {
+    const current = this.store.getRun(runId);
+    const stepCount = current && Array.isArray(current.steps) ? current.steps.length : 0;
+    const url = escapeXml(run.url || "https://example.com/");
+    const task = escapeXml(clip(run.task, 78));
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#101b31"/><stop offset="1" stop-color="#0a111e"/></linearGradient></defs>
+<rect width="1280" height="720" fill="url(#g)"/>
+<rect x="40" y="38" width="1200" height="66" rx="16" fill="#16243d"/>
+<circle cx="82" cy="71" r="10" fill="#ff5f57"/><circle cx="116" cy="71" r="10" fill="#febc2e"/><circle cx="150" cy="71" r="10" fill="#28c840"/>
+<rect x="190" y="50" width="1010" height="42" rx="21" fill="#0b1321"/>
+<text x="220" y="78" fill="#9db2d6" font-family="Arial, Helvetica, sans-serif" font-size="22">${url}</text>
+<text x="640" y="305" text-anchor="middle" fill="#e8eef9" font-family="Arial, Helvetica, sans-serif" font-size="42" font-weight="700">Demo-Modus – kein echter Browser</text>
+<text x="640" y="365" text-anchor="middle" fill="#8898b3" font-family="Arial, Helvetica, sans-serif" font-size="25">Schritt ${stepCount} · ${task}</text>
+<text x="640" y="430" text-anchor="middle" fill="#6d8cff" font-family="Arial, Helvetica, sans-serif" font-size="20">Live-Ansicht zeigt im Echtbetrieb echte Chrome-Screenshots</text>
+</svg>`;
+    this.emitEvent(runId, "frame", {
+      id: runId,
+      ts: Date.now(),
+      mime: "image/svg+xml",
+      data: Buffer.from(svg).toString("base64"),
+      url: run.url || "https://example.com/",
+    });
+  }
+
   async executeReal(runId, control) {
     let HyperAgent;
     try {
@@ -400,13 +614,21 @@ class TaskManager extends EventEmitter {
     control.agent = agent;
 
     let initPage = null;
-    if (run.url) {
+    const wantsLiveView = run.liveView !== false;
+    if (run.url || wantsLiveView) {
       initPage = await agent.newPage();
+      control.livePage = initPage;
+      if (wantsLiveView) {
+        control.liveCaptureStopped = false;
+        control.livePromise = this.runLiveCapture(runId, agent, control);
+      }
       if (control.cancelRequested) {
         this.finishRun(runId, { status: "cancelled", error: null }, control);
         return;
       }
-      await initPage.goto(run.url, { waitUntil: "load", timeout: 45000 });
+      if (run.url) {
+        await initPage.goto(run.url, { waitUntil: "load", timeout: 45000 });
+      }
     }
     if (control.cancelRequested) {
       this.finishRun(runId, { status: "cancelled", error: null }, control);
@@ -699,6 +921,9 @@ class TaskManager extends EventEmitter {
         step: dto,
         stepCount: updated.steps.length,
       });
+      if (run.liveView !== false && this.hasLiveViewers(runId)) {
+        this.emitMockFrame(runId, run);
+      }
     }
 
     if (isCancelled()) {

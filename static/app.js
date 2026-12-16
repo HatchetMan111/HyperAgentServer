@@ -15,6 +15,7 @@
     currentRun: null,
     eventSource: null,
     eventSourceRunId: null,
+    frames: new Map(),
   };
 
   let tasksSeq = 0;
@@ -224,6 +225,7 @@
       $("visual-mode").checked = !!state.settings.visualMode;
       $("use-dom-cache").checked = !!state.settings.useDomCache;
       $("cdp-actions").checked = state.settings.cdpActions !== false;
+      $("live-view").checked = state.settings.liveView !== false;
     } else {
       // Sicherstellen, dass das Composer-Modell einen gültigen Provider hat
       if (!getProvider($("provider-select").value)) {
@@ -391,6 +393,7 @@
     $("settings-visual-mode").checked = !!settings.visualMode;
     $("settings-use-dom-cache").checked = !!settings.useDomCache;
     $("settings-cdp-actions").checked = settings.cdpActions !== false;
+    $("settings-live-view").checked = settings.liveView !== false;
     $("settings-chrome-args").value = settings.chromeArgs || "";
     $("settings-runtime-info").textContent = runtimeInfoText();
 
@@ -440,6 +443,7 @@
       visualMode: $("settings-visual-mode").checked,
       useDomCache: $("settings-use-dom-cache").checked,
       cdpActions: $("settings-cdp-actions").checked,
+      liveView: $("settings-live-view").checked,
       chromeArgs: $("settings-chrome-args").value.trim(),
     };
     if (keyValue) payload.keys = { [providerId]: keyValue };
@@ -547,8 +551,14 @@
   function openEventSource(id) {
     closeEventSource();
     let es;
+    const wantsFrames =
+      state.currentRun &&
+      state.currentRun.id === id &&
+      state.currentRun.liveView !== false;
     try {
-      es = new EventSource(`/api/tasks/${encodeURIComponent(id)}/events`);
+      es = new EventSource(
+        `/api/tasks/${encodeURIComponent(id)}/events${wantsFrames ? "?frames=1" : ""}`
+      );
     } catch (err) {
       console.warn("[ui] EventSource nicht verfügbar:", err);
       return;
@@ -582,8 +592,20 @@
           steps.push(data.step);
           appendStepCard(data.step);
         }
+        updateLiveAction();
       } catch (err) {
         console.warn("[ui] step-Event konnte nicht gelesen werden:", err);
+      }
+    });
+
+    es.addEventListener("frame", (event) => {
+      if (!isCurrent()) return;
+      try {
+        const data = JSON.parse(event.data);
+        if (!data) return;
+        storeLiveFrame(id, data);
+      } catch (err) {
+        console.warn("[ui] frame-Event konnte nicht gelesen werden:", err);
       }
     });
 
@@ -601,6 +623,7 @@
         renderRunHeader();
         renderRunError();
         updateTimelinePlaceholder();
+        updateLiveBrowser();
         refreshTasks();
       } catch (err) {
         console.warn("[ui] status-Event konnte nicht gelesen werden:", err);
@@ -643,6 +666,7 @@
     $("run-view").classList.remove("hidden");
     renderRunHeader();
     renderRunError();
+    updateLiveBrowser();
     renderResult();
     renderStepsFull();
     updateLiveIndicator();
@@ -858,6 +882,104 @@
       run.status === "paused" ? "pausiert" : "läuft live";
   }
 
+  function formatClock(ts) {
+    try {
+      return new Intl.DateTimeFormat("de-DE", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      }).format(new Date(ts));
+    } catch (_err) {
+      return "";
+    }
+  }
+
+  function storeLiveFrame(runId, frame) {
+    if (!frame || !frame.data) return;
+    const mime = frame.mime || "image/jpeg";
+    state.frames.set(runId, {
+      src: `data:${mime};base64,${frame.data}`,
+      url: frame.url || "",
+      ts: frame.ts || Date.now(),
+    });
+    while (state.frames.size > 8) {
+      const oldest = state.frames.keys().next().value;
+      state.frames.delete(oldest);
+    }
+    if (state.selectedRunId === runId) updateLiveBrowser();
+  }
+
+  function updateLiveAction() {
+    const run = state.currentRun;
+    const actionEl = $("live-action");
+    if (!run || run.liveView === false) {
+      actionEl.classList.add("hidden");
+      actionEl.innerHTML = "";
+      return;
+    }
+    const steps = Array.isArray(run.steps) ? run.steps : [];
+    const last = steps.length ? steps[steps.length - 1] : null;
+    if (!last) {
+      actionEl.classList.add("hidden");
+      actionEl.innerHTML = "";
+      return;
+    }
+    const type = (last.action && last.action.type) || "unknown";
+    const text = last.thoughts || last.message || "";
+    actionEl.innerHTML = `<span class="action-pill">${esc(type)}</span><span class="live-action-text">${esc(text)}</span>`;
+    actionEl.classList.remove("hidden");
+  }
+
+  function updateLiveBrowser() {
+    const run = state.currentRun;
+    const panel = $("live-browser");
+    if (!run) {
+      panel.classList.add("hidden");
+      return;
+    }
+    const enabled = run.liveView !== false;
+    panel.classList.toggle("hidden", !enabled);
+    if (!enabled) return;
+
+    const frame = state.frames.get(run.id);
+    const img = $("live-frame");
+    const placeholder = $("live-placeholder");
+    const urlEl = $("live-url");
+    const timeEl = $("live-time");
+    const pill = $("live-pill");
+
+    if (frame) {
+      if (img.getAttribute("src") !== frame.src) img.src = frame.src;
+      img.classList.remove("hidden");
+      placeholder.classList.add("hidden");
+      const url = frame.url || run.url || "about:blank";
+      urlEl.textContent = url;
+      urlEl.title = url;
+      timeEl.textContent = formatClock(frame.ts);
+    } else {
+      img.classList.add("hidden");
+      img.removeAttribute("src");
+      placeholder.classList.remove("hidden");
+      let text = "Warte auf Browser-Bild …";
+      if (run.status === "queued") {
+        text = "Browser startet, sobald die Aufgabe dran ist …";
+      } else if (run.status === "paused") {
+        text = "Pausiert – noch kein Browser-Bild empfangen.";
+      } else if (isTerminalStatus(run.status)) {
+        text = "Keine Live-Ansicht verfügbar (Aufgabe beendet).";
+      }
+      $("live-placeholder-text").textContent = text;
+      urlEl.textContent = run.url || "";
+      urlEl.title = run.url || "";
+      timeEl.textContent = "";
+    }
+
+    const live = ["running", "paused"].includes(run.status);
+    pill.classList.toggle("hidden", !live);
+    pill.classList.toggle("paused", run.status === "paused");
+    updateLiveAction();
+  }
+
   function mergeRunUpdate(updated) {
     if (!updated) return;
     if (state.currentRun && state.currentRun.id === updated.id) {
@@ -866,6 +988,7 @@
       renderRunError();
       renderResult();
       renderStepsFull();
+      updateLiveBrowser();
       updateLiveIndicator();
     }
     refreshTasks();
@@ -906,6 +1029,7 @@
       visualMode: $("visual-mode").checked,
       useDomCache: $("use-dom-cache").checked,
       cdpActions: $("cdp-actions").checked,
+      liveView: $("live-view").checked,
     };
 
     setStartBusy(true);
@@ -973,6 +1097,7 @@
       visualMode: !!run.visualMode,
       useDomCache: !!run.useDomCache,
       cdpActions: run.cdpActions !== false,
+      liveView: run.liveView !== false,
     };
     try {
       const { run: created } = await api("/api/tasks", {

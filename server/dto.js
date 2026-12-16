@@ -71,6 +71,7 @@ function toSummary(run) {
     visualMode: run.visualMode,
     useDomCache: run.useDomCache,
     cdpActions: run.cdpActions,
+    liveView: run.liveView !== false,
   };
 }
 

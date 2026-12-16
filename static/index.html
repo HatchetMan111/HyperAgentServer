@@ -92,6 +92,11 @@
       <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
     </symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24">
+      <rect x="2" y="3" width="20" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
+      <line x1="8" y1="21" x2="16" y2="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <line x1="12" y1="17" x2="12" y2="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    </symbol>
   </svg>
 
   <div class="backdrop-glow" aria-hidden="true"></div>
@@ -182,6 +187,7 @@
                 <label class="check"><input type="checkbox" id="visual-mode"><span>Visueller Modus <small>Screenshots + Overlays</small></span></label>
                 <label class="check"><input type="checkbox" id="use-dom-cache"><span>DOM-Cache <small>schnellere Schritte</small></span></label>
                 <label class="check"><input type="checkbox" id="cdp-actions" checked><span>CDP-Aktionen <small>nativ über DevTools</small></span></label>
+                <label class="check"><input type="checkbox" id="live-view" checked><span>Live-Ansicht <small>Screenshots + Klick-Marker</small></span></label>
               </div>
             </div>
           </div>
@@ -229,6 +235,30 @@
         </div>
 
         <div class="error-box hidden" id="run-error" role="alert"></div>
+
+        <div class="live-browser" id="live-browser">
+          <div class="live-head">
+            <div class="section-label">
+              <svg class="icon"><use href="#i-monitor"></use></svg> Live-Ansicht
+              <span class="live-pill hidden" id="live-pill"><span class="pulse-dot"></span>LIVE</span>
+            </div>
+            <div class="live-meta">
+              <span class="live-url" id="live-url" title=""></span>
+              <span class="live-time" id="live-time"></span>
+            </div>
+          </div>
+          <div class="live-stage" id="live-stage">
+            <img id="live-frame" class="hidden" alt="Live-Ansicht des Browsers">
+            <div class="live-placeholder" id="live-placeholder">
+              <svg class="icon"><use href="#i-monitor"></use></svg>
+              <span id="live-placeholder-text">Warte auf Browser-Bild …</span>
+            </div>
+            <div class="live-action hidden" id="live-action"></div>
+          </div>
+          <div class="live-foot">
+            Echte Chrome-Screenshots aus dem Container <span class="live-foot-sep">·</span> roter Kreis = Klick
+          </div>
+        </div>
 
         <div class="result-box hidden" id="result-box">
           <div class="result-head">
@@ -331,6 +361,7 @@
               <label class="check"><input type="checkbox" id="settings-visual-mode"><span>Visueller Modus</span></label>
               <label class="check"><input type="checkbox" id="settings-use-dom-cache"><span>DOM-Cache</span></label>
               <label class="check"><input type="checkbox" id="settings-cdp-actions"><span>CDP-Aktionen</span></label>
+              <label class="check"><input type="checkbox" id="settings-live-view"><span>Live-Ansicht</span></label>
             </div>
           </section>
 

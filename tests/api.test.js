@@ -149,6 +149,7 @@ test("Einstellungen: Key maskieren, speichern, Env-Fallback, entfernen, validier
     let settings = await request(app.baseUrl, "/api/settings");
     assert.equal(settings.res.status, 200);
     assert.equal(settings.data.settings.provider, "openai");
+    assert.equal(settings.data.settings.liveView, true);
     assert.equal(settings.data.settings.keys, undefined);
     const openai = settings.data.providers.find((p) => p.id === "openai");
     assert.equal(openai.key.set, false);
@@ -164,6 +165,7 @@ test("Einstellungen: Key maskieren, speichern, Env-Fallback, entfernen, validier
         visualMode: true,
         useDomCache: true,
         cdpActions: false,
+        liveView: false,
         chromeArgs: "--no-sandbox",
         keys: { deepseek: secret },
       }),
@@ -175,6 +177,7 @@ test("Einstellungen: Key maskieren, speichern, Env-Fallback, entfernen, validier
     assert.equal(updated.data.settings.concurrency, 2);
     assert.equal(updated.data.settings.visualMode, true);
     assert.equal(updated.data.settings.cdpActions, false);
+    assert.equal(updated.data.settings.liveView, false);
     const deepseek = updated.data.providers.find((p) => p.id === "deepseek");
     assert.equal(deepseek.key.set, true);
     assert.equal(deepseek.key.source, "saved");
@@ -212,6 +215,7 @@ test("Einstellungen: Key maskieren, speichern, Env-Fallback, entfernen, validier
       [{ concurrency: 9 }, "INVALID_FIELD", 400],
       [{ chromeArgs: "a\nb" }, "INVALID_CHROME_ARGS", 400],
       [{ model: " " }, "INVALID_MODEL", 400],
+      [{ liveView: "ja" }, "INVALID_SETTINGS", 400],
       [
         { keys: { openai: "sk-1234" }, removeKeys: ["openai"] },
         "KEY_CONFLICT",
@@ -382,6 +386,29 @@ test("SSE: snapshot, step und complete Events", async () => {
     const raw2 = await collectSse(`${app.baseUrl}/api/tasks/${id}/events`);
     const events2 = parseSse(raw2);
     assert.deepEqual(events2.map((e) => e.event), ["snapshot", "complete"]);
+  } finally {
+    await app.close();
+  }
+});
+
+test("SSE: Demo-Modus liefert SVG-Frames bei frames=1", async () => {
+  const app = await startTestApp({ mock: true, mockDelayMs: 30 });
+  try {
+    const created = await request(app.baseUrl, "/api/tasks", {
+      method: "POST",
+      body: JSON.stringify({ task: "Demo-Frame-Test" }),
+    });
+    const id = created.data.run.id;
+    const raw = await collectSse(`${app.baseUrl}/api/tasks/${id}/events?frames=1`);
+    const events = parseSse(raw);
+    const frames = events.filter((e) => e.event === "frame");
+    assert.ok(frames.length >= 1, "mindestens ein Demo-Frame erwartet");
+    assert.equal(frames[0].data.mime, "image/svg+xml");
+    const svg = Buffer.from(frames[0].data.data, "base64").toString("utf8");
+    assert.match(svg, /<svg/);
+    assert.match(svg, /Demo-Frame-Test/);
+    const complete = events.find((e) => e.event === "complete");
+    assert.equal(complete.data.run.status, "completed");
   } finally {
     await app.close();
   }
