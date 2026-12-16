@@ -32,7 +32,7 @@
 set -Eeuo pipefail
 
 APP="HyperAgent Studio"
-SLUG="hyperagent-ui"
+SCRIPT_FILE="hyperagent.sh"
 SERVICE_NAME="hyperagent-ui"
 HN="${HN:-hyperagent-ui}"
 PORT="${PORT:-8786}"
@@ -60,9 +60,9 @@ msg_error() { echo -e "${RD}❌ $1${CL}" >&2; }
 die()       { msg_error "$1"; exit 1; }
 
 on_error() {
-  local exit_code=$?
-  local line_no=${1:-"?"}
-  local cmd=${2:-"?"}
+  local exit_code="${1:-1}"
+  local line_no="${2:-?}"
+  local cmd="${3:-?}"
   echo ""
   msg_error "Installation fehlgeschlagen (Exit-Code ${exit_code}, Zeile ${line_no})."
   echo -e "${YW}── Fehlerkette ─────────────────────────────────────────────${CL}"
@@ -79,10 +79,10 @@ on_error() {
     echo -e "  Aufräumen  : pct stop ${CTID} && pct destroy ${CTID}"
   fi
   echo -e "${YW}── Debugging ───────────────────────────────────────────────${CL}"
-  echo -e "  Vollständiger Trace: DEBUG=1 bash -c \"\$(wget -qLO - ${REPO_RAW}/install/${SLUG}.sh)\""
+  echo -e "  Vollständiger Trace: DEBUG=1 bash -c \"\$(wget -qLO - ${REPO_RAW}/install/${SCRIPT_FILE})\""
   exit "${exit_code}"
 }
-trap 'on_error $? $LINENO "$BASH_COMMAND"' ERR
+trap 'on_error "$?" "$LINENO" "$BASH_COMMAND"' ERR
 
 if [[ "${DEBUG:-0}" == "1" ]]; then
   set -x
@@ -205,7 +205,8 @@ deploy_code() {
       | pct exec "$CTID" -- bash -c 'set -e; mkdir -p /opt/hyperagent; rm -rf /opt/hyperagent/server /opt/hyperagent/static /opt/hyperagent/deploy; tar -xzf - -C /opt/hyperagent'
   else
     msg_info "Lade Anwendung aus ${REPO_NAME} in den Container ..."
-    pct exec "$CTID" -- bash -c "set -euo pipefail; tmp=\$(mktemp); curl -fsSL --retry 3 --max-time 180 '${ARCHIVE_URL}' -o \"\$tmp\"; mkdir -p /opt/hyperagent; rm -rf /opt/hyperagent/server /opt/hyperagent/static /opt/hyperagent/deploy; tar -xzf \"\$tmp\" --strip-components=1 -C /opt/hyperagent; rm -f \"\$tmp\""
+    # Im frischen Debian-LXC ist wget vorhanden, curl dagegen nicht.
+    pct exec "$CTID" -- bash -c "set -euo pipefail; tmp=\$(mktemp); if command -v curl >/dev/null 2>&1; then curl -fsSL --retry 3 --max-time 180 '${ARCHIVE_URL}' -o \"\$tmp\"; else wget -q --timeout=60 --tries=3 -O \"\$tmp\" '${ARCHIVE_URL}'; fi; test -s \"\$tmp\"; mkdir -p /opt/hyperagent; rm -rf /opt/hyperagent/server /opt/hyperagent/static /opt/hyperagent/deploy; tar -xzf \"\$tmp\" --strip-components=1 -C /opt/hyperagent; rm -f \"\$tmp\""
   fi
 }
 
@@ -233,7 +234,7 @@ print_summary() {
   echo -e "  ${BL}Service${CL}   : ${SERVICE_NAME} (systemd, Chrome + Xvfb)"
   echo -e "  ${BL}Nächster Schritt${CL}: WebUI öffnen → ⚙️ Einstellungen → API-Key speichern (OpenAI, Anthropic, Gemini, DeepSeek oder OpenRouter)."
   echo -e "  ${BL}Logs${CL}      : pct exec ${CTID} -- journalctl -u ${SERVICE_NAME} -f"
-  echo -e "  ${BL}Update${CL}    : CTID=${CTID} bash -c \"\$(wget -qLO - ${REPO_RAW}/install/${SLUG}.sh)\""
+  echo -e "  ${BL}Update${CL}    : CTID=${CTID} bash -c \"\$(wget -qLO - ${REPO_RAW}/install/${SCRIPT_FILE})\""
 }
 
 # ── Hauptablauf ─────────────────────────────────────────────────────────────
