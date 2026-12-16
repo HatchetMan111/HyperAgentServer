@@ -12,13 +12,18 @@ klickt, Ergebnis kopieren oder Action-Cache herunterladen.
 ## Was die UI kann
 
 - **Neue Aufgabe:** natürliche Sprache + optionale Start-URL, Beispiel-Chips
+- **Live-Ansicht des Browsers:** echte Chrome-Screenshots aus dem Container (Standard ca.
+  alle 600 ms), **roter Kreis = Klick** des Agenten, eingeblendete letzte Aktion + aktuelle
+  URL; funktioniert für Website-Tests ohne extra Browser. Bilder werden nur gestreamt,
+  solange die Aufgabe in der UI geöffnet ist; der letzte Frame bleibt nach Abschluss sichtbar.
+  Über die Checkbox **Live-Ansicht** im Composer bzw. in den Einstellungen abschaltbar.
 - **Live-Timeline (SSE):** jeder Agent-Schritt mit Gedanken, Aktion, Parametern (aufklappbar)
   und Erfolg/Fehler-Meldung; Ergebnis erscheint direkt nach Abschluss
 - **Steuerung:** Pause / Fortsetzen / Stopp (auch Warteschlange), Erneut ausführen, Löschen
 - **Verlauf:** letzte 50 Aufgaben (JSON unter `data/runs.json`), persistiert über Neustarts
 - **Einstellungen:** Provider/Modell, API-Keys (lokal gespeichert, in der UI maskiert),
   max. Schritte, Nebenläufigkeit (1–3), visueller Modus, DOM-Cache, CDP-Aktionen,
-  Chrome-Argumente
+  Live-Ansicht, Chrome-Argumente
 - **Provider:** OpenAI, Anthropic Claude, Google Gemini, DeepSeek und OpenRouter
   (OpenAI-kompatibler Endpoint `https://openrouter.ai/api/v1`; Modell muss Tool-Calling können)
 - **Action-Cache:** als JSON pro Aufgabe herunterladbar
@@ -47,6 +52,11 @@ LLM-API (OpenAI / Anthropic / Gemini / DeepSeek / OpenRouter)
 - **Daten:** `/var/lib/hyperagent/data/{settings.json,runs.json}` (bleiben bei Updates erhalten)
 - **Code:** `/opt/hyperagent`
 - **Service:** `hyperagent-ui` (systemd, User `hyperagent`)
+- **Live-Ansicht:** Der Runner capturert den Chrome-Tab per Playwright-Screenshot
+  (JPEG, Standard alle 600 ms) nur solange ein SSE-Zuschauer `?frames=1` angefordert hat,
+  injiziert vorher einen Klick-Marker-Listener in alle Frames und sendet die Bilder als
+  `frame`-Events; die UI hält den letzten Frame pro Aufgabe im Speicher (max. 8 Aufgaben).
+  Im Mock-Modus werden statt Chrome-Screenshots generierte SVG-Frames gezeigt.
 
 ## Alles in einem LXC – Backend, Frontend und Browser
 
@@ -131,13 +141,29 @@ pct stop 150 && pct destroy 150
    UI oben ein Banner und öffnet beim Startversuch direkt die Einstellungen)
 3. Aufgabe formulieren – z. B. „Öffne https://example.com und nenne mir den Seitentitel“ –
    optional Start-URL setzen, **▶ Aufgabe starten**
-4. Live-Timeline verfolgen; bei Bedarf **Pause**, **Fortsetzen**, **Stopp**
+4. Live-Timeline und **Live-Ansicht** verfolgen (Screenshots + roter Klick-Kreis + letzte
+   Aktion); bei Bedarf **Pause**, **Fortsetzen**, **Stopp**
 5. Ergebnis lesen/kopieren, **Action-Cache** herunterladen, **Erneut ausführen** oder löschen
 
 Die komplette Aufgabe läuft im Backend: Das Frontend schickt den Task an
 `POST /api/tasks`, das Backend startet HyperAgent mit Chrome unter Xvfb, streamt die
-Schritte per SSE zurück in die Timeline und speichert Ergebnis + Verlauf unter
+Schritte und Live-Frames per SSE zurück in die Timeline und speichert Ergebnis + Verlauf unter
 `/var/lib/hyperagent/data/`.
+
+### Live-Ansicht für Website-Tests
+
+- Chrome läuft unter Xvfb im **Desktop-Viewport 1440×900** (der Runner ergänzt
+  `--window-size=1440,900`, wenn in den Chrome-Argumenten kein eigenes `--window-size=…`
+  steht). So testet der Agent nicht versehentlich eine schmale Tablet-Darstellung.
+- Der **rote Klick-Kreis** wird per injiziertem `mousedown`-Listener (Capture-Phase,
+  `aria-hidden`, 1,5 s sichtbar) in alle Frames gezeichnet, damit man Klicks auch bei
+  aktiviertem `CDP-Aktionen` sieht.
+- Die Screenshots werden erst beim Öffnen der Aufgabe angefordert und stoppen, sobald die
+  Aufgabe beendet oder die Seite verlassen ist. `Live-Ansicht` lässt sich pro Aufgabe im
+  Composer (aufklappbares „Erweitert“-Feld) oder global in den Einstellungen deaktivieren.
+- Für schnellere/kleinere Frames: `LIVE_FRAME_INTERVAL_MS` (Default `600`, effektiv min.
+  `150`) und `LIVE_FRAME_QUALITY` (JPEG-Qualität, Default `60`, 25–90) als Env-Variablen
+  in `/opt/hyperagent/.env` setzen und `systemctl restart hyperagent-ui`.
 
 ### API-Keys
 
@@ -167,7 +193,8 @@ lässt sich ein gespeicherter Key wieder löschen (danach greift ggf. die Env-Va
 | Visueller Modus | Screenshots + Overlays (teurer, robuster bei komplexen Layouts) |
 | DOM-Cache | DOM-Snapshot zwischen Schritten wiederverwenden |
 | CDP-Aktionen | native Chrome-DevTools-Aktionen (Default an; bei Problemen abschalten) |
-| Chrome-Argumente | Default `--no-sandbox --disable-dev-shm-usage --disable-gpu` (LXC-tauglich; alternativ leer lassen, wenn Sandbox funktioniert) |
+| Live-Ansicht | Chrome-Screenshots + Klick-Kreis + Aktions-Overlay im UI-Panel streamen (Default an) |
+| Chrome-Argumente | Default `--no-sandbox --disable-dev-shm-usage --disable-gpu` (LXC-tauglich; alternativ leer lassen, wenn Sandbox funktioniert). Zusätzlich wird `--window-size=1440,900` angehängt, sofern nicht bereits ein eigenes `--window-size=…` enthalten ist. |
 
 ### API (für eigene Clients/Automation)
 
@@ -176,10 +203,10 @@ lässt sich ein gespeicherter Key wieder löschen (danach greift ggf. die Env-Va
 | `GET` | `/api/health` | Healthcheck (`ok`, Version, Modus, aktive/queued Aufgaben) |
 | `GET` | `/api/settings` | Einstellungen + Provider-Katalog inkl. maskiertem Key-Status |
 | `PUT` | `/api/settings` | Einstellungen ändern (`keys`, `removeKeys`, Defaults, `chromeArgs`) |
-| `POST` | `/api/tasks` | Aufgabe starten (`task`, `url?`, `provider?`, `model?`, `maxSteps?`, `visualMode?`, `useDomCache?`, `cdpActions?`) |
+| `POST` | `/api/tasks` | Aufgabe starten (`task`, `url?`, `provider?`, `model?`, `maxSteps?`, `visualMode?`, `useDomCache?`, `cdpActions?`, `liveView?`) |
 | `GET` | `/api/tasks` | Verlauf (Zusammenfassungen) |
 | `GET` | `/api/tasks/:id` | Detail inkl. Schritte |
-| `GET` | `/api/tasks/:id/events` | SSE: `snapshot`, `step`, `status`, `complete` |
+| `GET` | `/api/tasks/:id/events` | SSE: `snapshot`, `step`, `status`, `complete`; mit `?frames=1` zusätzlich `frame` (`{id, ts, mime, data(Base64), url}` – JPEG in Echt, SVG im Mock) |
 | `POST` | `/api/tasks/:id/pause` | pausieren |
 | `POST` | `/api/tasks/:id/resume` | fortsetzen |
 | `POST` | `/api/tasks/:id/cancel` | abbrechen (auch queued) |
@@ -192,12 +219,12 @@ lässt sich ein gespeicherter Key wieder löschen (danach greift ggf. die Env-Va
 npm install          # Express + @hyperbrowser/agent (Chrome nicht nötig für Mock)
 npm run dev          # Server im Mock-Modus (Port 8786, Demo ohne Browser/LLM)
 npm start            # Echtbetrieb (braucht Chrome+Xvfb+API-Key)
-npm test             # 15 Tests (API + Real-Runner mit Fake-Agent, node --test, Temp-Datenordner)
+npm test             # 18 Tests (API + Real-Runner mit Fake-Agent, node --test, Temp-Datenordner)
 
 bash harness/run.sh  # Installer-Tests gegen gemockte pct/pveam/pvesh + shellcheck
 ```
 
-Stand: **15 npm-Tests grün**, **Harness 42/42 Checks grün** (Neuinstallation, Update,
+Stand: **18 npm-Tests grün**, **Harness 42/42 Checks grün** (Neuinstallation, Update,
 Fremd-CT-Ausweich, Remote-Zweig, Validierung, `shellcheck` sauber).
 
 ## Verifiziert auf Proxmox
@@ -211,14 +238,22 @@ Debian-12-LXC (CT 109, 2 vCPU / 4 GB RAM / 10 GB Disk, `nesting=1`) getestet:
 - End-to-End-Task über die Web-UI → Backend → HyperAgent → Chrome → LLM-Aufruf → SSE →
   Ergebnis + Action-Cache (mit lokalem OpenAI-kompatiblem Test-Endpunkt; für echte
   Provider einfach den API-Key in den Einstellungen hinterlegen)
+- **Live-Ansicht mit echtem Chrome + lokalem Fake-LLM:** Task „Seite öffnen → Test-Button
+  klicken → abschließen“ über die UI gestartet; `frame`-Events enthielten echte
+  JPEG-Screenshots im Desktop-Viewport (1440×813), die UI zeigte URL, Aktions-Overlay
+  (`actElement`, danach `complete`), 3 Schritte und das Ergebnis; im Screenshot-Stream
+  wurde der rote Klick-Kreis pixelbasiert nachgewiesen – sowohl mit 150-ms- als auch mit
+  dem Default-Intervall 600 ms. Ohne `?frames=1` wurden keine Frames gesendet.
 - `pct reboot` des Containers: Service startet automatisch und ist nach wenigen Sekunden
   wieder `healthy`
 
 Mock-Modus (`HYPERAGENT_MOCK=1`): simuliert eine Aufgabe mit 4 Schritten und einem
-Demo-Ergebnis – ideal für UI-Entwicklung/Preview ohne API-Kosten.
+Demo-Ergebnis – ideal für UI-Entwicklung/Preview ohne API-Kosten (inkl. SVG-Demo-Frames
+für die Live-Ansicht).
 Wichtige Env-Variablen: `PORT` (8786), `HOST` (0.0.0.0), `HYPERAGENT_DATA_DIR`
 (Standard `./data`), `HYPERAGENT_MOCK=1`, `HYPERAGENT_MOCK_DELAY_MS`, `HYPERAGENT_DEBUG=1`
-(aktiviert HyperAgent-Debug-Artefakte unter `<data>/debug/<taskId>`), `HYPERAGENT_HISTORY_LIMIT`.
+(aktiviert HyperAgent-Debug-Artefakte unter `<data>/debug/<taskId>`), `HYPERAGENT_HISTORY_LIMIT`,
+`LIVE_FRAME_INTERVAL_MS` (Default 600, min. 150), `LIVE_FRAME_QUALITY` (Default 60, 25–90).
 
 ## Logs & Troubleshooting
 
@@ -237,7 +272,11 @@ pct exec <CTID> -- curl -s http://127.0.0.1:8786/api/health
   ggf. `Visueller Modus` an; günstigeres Modell mit Tool-Calling wählen.
 - **Aufgabe nach Neustart „Fehlgeschlagen“:** laufende Aufgaben werden beim Serverstart
   als unterbrochen markiert (Chrome-Session ist weg).
+- **Keine Live-Bilder:** Checkbox „Live-Ansicht“ aktiv? Die Aufgabe muss in der UI geöffnet
+  sein (nur dann werden Frames angefordert); im Mock-Modus erscheinen SVG-Demo-Frames.
+  Bei sehr langsamer Verbindung `LIVE_FRAME_QUALITY` senken oder Intervall erhöhen.
 - **Kosten:** jeder Schritt ist ein LLM-Aufruf; Action-Cache + günstige Modelle senken sie.
+  Die Live-Ansicht verursacht keine LLM-Kosten, nur lokale Chrome-Screenshots.
 
 ## Sicherheitshinweise
 
