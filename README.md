@@ -165,6 +165,111 @@ Schritte und Live-Frames per SSE zurück in die Timeline und speichert Ergebnis 
   `150`) und `LIVE_FRAME_QUALITY` (JPEG-Qualität, Default `60`, 25–90) als Env-Variablen
   in `/opt/hyperagent/.env` setzen und `systemctl restart hyperagent-ui`.
 
+### Beispiel-Prompts – so bekommst du genau das, was du willst
+
+HyperAgent arbeitet am besten mit **Ziel + Start-URL + konkretem Ablauf + Umfang +
+Erfolgskriterien + Berichtsformat + Stopp-Regel**. Jede Aktion ist ein eigener LLM-Aufruf
+und ein Schritt. Formulierungen wie „klick für klick alles durchchecken“ führen schnell
+dazu, dass die maximale Schrittzahl erreicht wird, bevor ein Bericht abgegeben wurde.
+
+**Copy-Paste-Vorlage:**
+
+```text
+Ziel: <Was genau soll geprüft/gefunden werden?>
+Start-URL: <https://...>
+Vorgehen:
+1. <Schritt 1>
+2. <Schritt 2>
+3. <Schritt 3>
+Umfang: <Stichprobe statt „jedes Element einzeln“; z. B. 2–3 Felder, 2 Regler, 1 Button>
+Erfolgskriterium: <Woran erkennt man, dass es funktioniert? Fehlermeldung? Ergebnis ändert sich?>
+Bericht: <z. B. „Tabelle: Bereich | OK/Fehler | Beobachtung | Repro-Schritte“>
+Regeln:
+- Verwende nur Element-IDs, die in der aktuellen Elementliste stehen (niemals 0-0).
+- Wiederhole eine fehlgeschlagene Aktion nicht identisch, sondern wähle einen anderen Weg.
+- Schließe die Aufgabe mit einem kurzen Bericht ab.
+```
+
+#### 1. Einen Rechner gezielt testen (empfohlen: 30–50 Max. Schritte)
+
+```text
+Ziel: Prüfe den Heizkurven-Rechner auf https://www.lichtvalleyapps.de/heizkurve auf Funktionsfehler.
+Vorgehen:
+1. Schließe einen Cookie-/Hinweis-Dialog, falls er im Weg ist.
+2. Setze 3 Textfelder mit realistischen Werten (z. B. Jahres-Heizenergie 20000, Energiepreis 0,14, Wohnfläche 150).
+3. Bewege 3 Regler (z. B. Taktungen, Heizbetrieb-Stunden, Wohnzimmer).
+4. Klicke 1–2 Buttons (z. B. „Einstellung prüfen“ und „Berechnen“).
+5. Prüfe nach jeder Änderung, ob sich Ergebnis und/oder Diagramm sichtbar aktualisiert.
+Umfang: Stichproben statt jedes Feld einzeln (ca. 10–15 Aktionen insgesamt).
+Bericht: Liste „Funktioniert / Fehler“ mit Feld, beobachtetem Verhalten und ggf. Repro-Schritt.
+Regeln: Nur echte Element-IDs aus der aktuellen Liste verwenden (niemals 0-0). Nach einem Fehler keinen identischen Retry, sondern anderen Weg wählen. Danach mit dem Bericht abschließen.
+```
+
+#### 2. Alle Rechner einer Übersicht prüfen (groß: 80–100 Max. Schritte oder aufteilen)
+
+Besser pro Rechner eine eigene Aufgabe starten. Wenn es doch eine große Aufgabe sein
+soll, hilft eine klare Stichproben- und Berichtsregel:
+
+```text
+Ziel: Prüfe alle Rechner auf https://www.lichtvalleyapps.de/live stichprobenartig.
+Vorgehen:
+1. Öffne die Rechner-Übersicht, schließe Cookie-/Hinweis-Dialoge.
+2. Pro Rechner: Link öffnen, 2 Eingabefelder setzen, 1 Schalter umlegen, Berechnen-Button klicken und prüfen, ob sich das Ergebnis sichtbar ändert.
+3. Zurück zur Übersicht und den nächsten Rechner öffnen.
+Bericht: Tabelle mit Rechner-Name, URL, Status (OK/Fehler), Kurzbeschreibung; Fehler mit Repro-Schritten.
+Regeln: Nicht jedes Feld einzeln testen (pro Rechner ca. 6–8 Aktionen). Nur echte Element-IDs aus der aktuellen Liste verwenden (niemals 0-0). Kein nextChunk/prevChunk mit Dummy-ID; zum Scrollen echte Elemente oder Tastendruck (z. B. press PageDown) nutzen. Erst nach dem Bericht abschließen.
+```
+
+> In der UI „Max. Schritte“ auf **80–100** setzen, wenn wirklich alle Rechner in einem Lauf
+> geprüft werden sollen. Für zuverlässige Ergebnisse lieber je Rechner eine Aufgabe mit
+> 30–50 Schritten starten und danach „Erneut ausführen“ nutzen.
+
+#### 3. Formular oder Bedienablauf auf Fehler prüfen
+
+```text
+Öffne https://www.lichtvalleyapps.de/<seite>.
+Führe diesen Ablauf aus: 1) <Schritt>, 2) <Schritt>, 3) <Schritt>.
+Beobachte nach jedem Schritt, ob sich die Seite sichtbar ändert oder eine Fehlermeldung erscheint.
+Wenn ein Fehler auftritt: notiere Schritt, Element, sichtbare Meldung und prüfe kurz eine Alternative (z. B. anderes Feld oder direkte URL), statt denselben Klick zu wiederholen.
+Ergebnis: Kurzbericht mit „Funktioniert / Fehler“ + Repro-Schritten, dann abschließen.
+```
+
+#### 4. Daten/Inhalte von einer Seite sammeln
+
+```text
+Öffne https://<URL> und extrahiere <Tabelle/Liste/Artikel> mit den Feldern <Feld 1, Feld 2, ...>.
+Klicke nur Links, die für die Daten nötig sind (z. B. „Mehr laden“); keine Logins oder Formulare ausfüllen.
+Fehlende Werte als „nicht gefunden“ markieren. Gib das Ergebnis als Markdown-Tabelle aus und schließe danach ab.
+```
+
+#### 5. Wiederkehrender Check (z. B. Preis oder Verfügbarkeit)
+
+```text
+Öffne https://<URL>/<produkt> und prüfe, ob <Bedingung, z. B. Preis unter 50 € / „Auf Lager“>.
+Nenne Preis, Verfügbarkeit, URL und Zeitpunkt. Wenn die Seite nicht erreichbar ist oder sich die Struktur geändert hat, beschreibe kurz das Problem. Danach abschließen.
+```
+
+Für wiederkehrende Prüfungen denselben präzisen Prompt über **Erneut ausführen** starten
+(oder per REST-API `POST /api/tasks` anstoßen).
+
+#### Häufige Fehler und wie der Prompt sie vermeidet
+
+| Meldung / Problem | Ursache | Besserer Prompt / Fix |
+|---|---|---|
+| „Aufgabe vor Abschluss beendet (z. B. maximale Schrittzahl erreicht)“ | Aufgabe zu groß für `maxSteps`; jedes Feld/jeder Klick kostet einen Schritt | `Max. Schritte` auf 80–100 erhöhen **oder** Aufgabe aufteilen; „Stichproben statt jedes Feld einzeln“ und „max. ca. 10–15 Aktionen“ ergänzen |
+| `elementId "0-0" not present in current DOM` | Modell kopiert die Dummy-ID `0-0` aus HyperAgents Scroll-Beispiel | „Niemals 0-0; nur echte Element-IDs aus der aktuellen Liste; zum Scrollen press PageDown oder echte scrollbare Elemente“ in die Aufgabe schreiben; ggf. anderes Modell testen |
+| Agent wiederholt denselben Fehler | Modell bleibt in einer Schleife hängen; HyperAgent bricht nach 5 Fehlschlägen/Waits ab | „Nach einem Fehler nicht identisch wiederholen, sondern anderen Weg wählen (anderes Element, direkte URL, Tastendruck)“ |
+| Bericht fehlt trotz vieler Schritte | Agent hat bis zum Limit geklickt, aber nie `complete` erreicht | Berichtsformat und Abschlussregel explizit nennen; kleinere Aufgabe/Limit passend wählen |
+| Seite braucht Login / Cookie-Zustand | Jede Aufgabe startet einen frischen Browser ohne gespeicherte Cookies/Logins | Keine Aufgaben mit Login planen; Cookie-/Hinweis-Dialog im Prompt schließen lassen |
+
+**Faustregeln für gute Prompts:**
+- **Ziel und Umfang** nennen: welche Seite, welche Elemente, wie viele Stichproben.
+- **Erfolgskriterium** definieren: „Ergebnis ändert sich sichtbar“, „Meldung erscheint“, „Preis wird angezeigt“.
+- **Bericht vorab festlegen**: gewünschtes Format (Liste/Tabelle) und wann Schluss ist.
+- **Nicht zu kleinteilig**: „klick für klick jedes Element“ nur bei sehr hohem `maxSteps` (80–100) und am besten pro Seite/Rechner getrennt.
+- **Nur echte Element-IDs**, keine Prompt-Beispiele wie `0-0`; bei Fehlern anderen Weg statt identischer Wiederholung.
+- **Live-Ansicht** zum Mitverfolgen nutzen: so siehst du sofort, ob der Agent hängt oder den falschen Link klickt, und kannst abbrechen.
+
 ### API-Keys
 
 Keys können auf zwei Wegen hinterlegt werden:
